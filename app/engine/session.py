@@ -78,8 +78,14 @@ def canonical_payload(raw: dict[str, Any]) -> str:
     ``json.dumps`` keeps JSON types apart — ``1`` dumps as ``"1"``, ``true`` as
     ``"true"`` and ``1.0`` as ``"1.0"`` — while ``sort_keys`` and the compact
     separators make object key order and whitespace irrelevant.
+
+    ``received_at`` is dropped before comparison: a duplicate delivery may carry
+    a different ``received_at`` (CONTRACT §7 clarification) and still be the
+    same event; everything else in the payload must match exactly.
     """
     normalized = _json_normalize(raw)
+    if isinstance(normalized, dict):
+        normalized.pop("received_at", None)
     return json.dumps(
         normalized, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     )

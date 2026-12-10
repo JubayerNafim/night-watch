@@ -151,9 +151,7 @@ def test_expired_gap_skips_the_missing_seq_and_answers() -> None:
         status, body = await ingest(_encode(_login(3)), store=store)
         return status, body, store
 
-    status, body, store = asyncio.run(
-        asyncio.wait_for(scenario(), timeout=HARD_TIMEOUT_SECONDS)
-    )
+    status, body, store = asyncio.run(asyncio.wait_for(scenario(), timeout=HARD_TIMEOUT_SECONDS))
 
     assert (status, body) == (200, ACK_BODY)
     session = _session(store)
@@ -171,9 +169,7 @@ def test_late_arrival_of_a_skipped_seq_is_stale() -> None:
         status, body = await ingest(_encode(_login(2)), store=store)
         return status, body, store
 
-    status, body, store = asyncio.run(
-        asyncio.wait_for(scenario(), timeout=HARD_TIMEOUT_SECONDS)
-    )
+    status, body, store = asyncio.run(asyncio.wait_for(scenario(), timeout=HARD_TIMEOUT_SECONDS))
 
     assert (status, body) == (409, {"error": "STALE_SEQ"})
     # The stale event never enters history (§7).
@@ -238,9 +234,7 @@ def test_lenient_mode_never_skips_and_keeps_the_event_buffered() -> None:
             timed_out = True
         return timed_out, store
 
-    timed_out, store = asyncio.run(
-        asyncio.wait_for(scenario(), timeout=HARD_TIMEOUT_SECONDS)
-    )
+    timed_out, store = asyncio.run(asyncio.wait_for(scenario(), timeout=HARD_TIMEOUT_SECONDS))
 
     assert timed_out, "lenient mode must wait for the gap instead of skipping it"
     session = _session(store)
@@ -265,9 +259,7 @@ def test_lenient_mode_answers_after_the_gap_fills_and_replays_from_cache() -> No
         replay = await ingest(_encode(_login(3)), store=store, gap_mode="lenient")
         return filler, replay, store
 
-    filler, replay, store = asyncio.run(
-        asyncio.wait_for(scenario(), timeout=HARD_TIMEOUT_SECONDS)
-    )
+    filler, replay, store = asyncio.run(asyncio.wait_for(scenario(), timeout=HARD_TIMEOUT_SECONDS))
 
     assert filler == (200, ACK_BODY)
     assert replay == (200, ACK_BODY)

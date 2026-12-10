@@ -157,9 +157,7 @@ def test_get_returns_none_for_unknown_session() -> None:
 
 def test_put_session_get_roundtrip_and_replace() -> None:
     store = MemoryStore()
-    state = SessionState(
-        session_id="S-014", config=_config(), accounts={}, ruleset=_ruleset()
-    )
+    state = SessionState(session_id="S-014", config=_config(), accounts={}, ruleset=_ruleset())
 
     store.put_session(state)
     assert store.get("S-014") is state
@@ -338,9 +336,7 @@ def test_session_then_account_lock_order_updates_burst_without_deadlock() -> Non
                 await asyncio.sleep(0)
                 account.balance = current + 1
 
-        await asyncio.wait_for(
-            asyncio.gather(*(bump() for _ in range(BURST))), timeout=5.0
-        )
+        await asyncio.wait_for(asyncio.gather(*(bump() for _ in range(BURST))), timeout=5.0)
         return account.balance - opening
 
     assert asyncio.run(run()) == BURST

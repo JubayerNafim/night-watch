@@ -347,8 +347,11 @@ def test_rules_are_evaluated_by_priority_then_id_and_accumulate() -> None:
     ]
     result = _run(rules, {"f.x": 1})
     assert result.matched_rules == ["R-A", "R-B", "R-C", "R-Z"]
-    assert result.decision == "APPROVE"
-    assert result.reason == "NONE"
+    # Strictest decision wins: DECLINE > HOLD > APPROVE.
+    assert result.decision == "DECLINE"
+    # reason_codes hold reasons of matched rules whose decision is the winning one.
+    assert result.reason_codes == ["ACCOUNT_TAKEOVER"]
+    assert result.winning_rule == "R-C"
 
 
 def test_priority_beats_declaration_order() -> None:
@@ -359,8 +362,8 @@ def test_priority_beats_declaration_order() -> None:
     ]
     result = _run(rules, {"f.x": 1})
     assert result.matched_rules == ["R-HIGH", "R-LOW"]
-    assert result.decision == "APPROVE"
-    assert result.reason == "NONE"
+    assert result.decision == "DECLINE"
+    assert result.reason_codes == ["MULE_ACTIVITY"]
 
 
 def test_disabled_rules_are_ignored_even_when_they_would_match() -> None:
@@ -372,7 +375,7 @@ def test_disabled_rules_are_ignored_even_when_they_would_match() -> None:
     result = _run(rules, {"f.x": 1})
     assert result.matched_rules == ["R-ON"]
     assert result.decision == "HOLD"
-    assert result.reason == "CARD_TESTING"
+    assert result.reason_codes == ["CARD_TESTING"]
 
 
 def test_stop_halts_further_evaluation() -> None:
@@ -383,10 +386,10 @@ def test_stop_halts_further_evaluation() -> None:
     result = _run(rules, {"f.x": 1})
     assert result.matched_rules == ["R-1"]
     assert result.decision == "DECLINE"
-    assert result.reason == "ACCOUNT_TAKEOVER"
+    assert result.reason_codes == ["ACCOUNT_TAKEOVER"]
 
 
-def test_stop_false_keeps_checking_and_last_match_sets_the_outcome() -> None:
+def test_stop_false_keeps_checking_and_strictest_match_wins() -> None:
     matching = Leaf("f.x", "gte", 1)
     matching_two = Leaf("f.x", "gte", 2)
     rules = [
@@ -396,7 +399,7 @@ def test_stop_false_keeps_checking_and_last_match_sets_the_outcome() -> None:
     result = _run(rules, {"f.x": 2})
     assert result.matched_rules == ["R-1", "R-2"]
     assert result.decision == "DECLINE"
-    assert result.reason == "CARD_TESTING"
+    assert result.reason_codes == ["CARD_TESTING"]
 
 
 def test_default_is_used_when_no_rule_matches() -> None:
@@ -408,8 +411,9 @@ def test_default_is_used_when_no_rule_matches() -> None:
     )
     assert result.matched_rules == []
     assert result.decision == "HOLD"
-    assert result.reason == "DORMANT_REACTIVATION"
+    assert result.reason_codes == ["DORMANT_REACTIVATION"]
     assert result.freeze is False
+    assert result.winning_rule is None
 
 
 def test_default_freeze_is_never_reported_as_a_freeze_action() -> None:
@@ -455,16 +459,18 @@ def test_freeze_false_for_non_decline_decision_even_with_freeze_flag() -> None:
     assert _run(approve, {"f.x": 1}).freeze is False
 
 
-def test_freeze_stays_true_when_a_later_matched_rule_overrides_the_decision() -> None:
+def test_freeze_stays_true_when_strictest_decision_is_decline() -> None:
     # CONTRACT §3 step 5: the flag tracks matched DECLINE+freeze rules; the
-    # engine only acts on it when the *final* decision is DECLINE.
+    # engine only turns it into a FREEZE action when the *final* decision is
+    # DECLINE. Strictest wins, so a matched DECLINE rule beats a matched APPROVE.
     rules = [
         _rule("R-1", priority=10, when=Leaf("f.x", "gte", 1), freeze=True),
         _rule("R-2", priority=20, when=Leaf("f.x", "gte", 2), decision="APPROVE", reason="NONE"),
     ]
     result = _run(rules, {"f.x": 2})
     assert result.matched_rules == ["R-1", "R-2"]
-    assert result.decision == "APPROVE"
+    assert result.decision == "DECLINE"
+    assert result.reason_codes == ["ACCOUNT_TAKEOVER"]
     assert result.freeze is True
 
 

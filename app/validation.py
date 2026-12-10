@@ -123,7 +123,7 @@ def validate(raw: dict[str, Any]) -> BaseEvent | ValidationIssue:
 # ``counterparty.first_seen`` is explicitly nullable ("null = never seen").
 # --------------------------------------------------------------------------- #
 
-type ScalarKind = Literal["str", "int", "pos_int", "nonneg_int", "bool", "timestamp"]
+type ScalarKind = Literal["str", "int", "pos_int", "nonneg_int", "bool", "timestamp", "date"]
 
 
 @dataclass(frozen=True)
@@ -162,6 +162,7 @@ _POS_INT = Scalar("pos_int")
 _NONNEG_INT = Scalar("nonneg_int")
 _BOOL = Scalar("bool")
 _TS = Scalar("timestamp")
+_DATE = Scalar("date")
 
 _RAIL = EnumOf(frozenset({"NPSB", "BEFTN", "RTGS", "INTERNAL"}))
 _ENTRY_MODE = EnumOf(frozenset({"ONLINE", "POS"}))
@@ -184,7 +185,15 @@ _COUNTERPARTY = Obj(
         Field("account_id", _STR),
         Field("bank", _STR),
         Field("name", _STR),
-        Field("first_seen", _TS, required=False, nullable=True),
+        Field("first_seen", _DATE, required=False, nullable=True),
+    )
+)
+
+_MERCHANT = Obj(
+    (
+        Field("id", _STR),
+        Field("category", _STR),
+        Field("country", _STR),
     )
 )
 
@@ -278,7 +287,7 @@ _PAYLOADS: Final[dict[str, tuple[Field, ...]]] = {
         Field("account_id", _STR),
         Field("amount", _POS_INT),
         Field("card_id", _STR),
-        Field("merchant", _STR),
+        Field("merchant", _MERCHANT),
         Field("entry_mode", _ENTRY_MODE),
     ),
     "BILL_PAY": (
@@ -321,6 +330,7 @@ _SCALAR_EXPECTED: Final[dict[ScalarKind, str]] = {
     "nonneg_int": "an integer greater than or equal to 0",
     "bool": "a boolean",
     "timestamp": "an ISO-8601 string carrying a UTC offset",
+    "date": "an ISO-8601 calendar date (YYYY-MM-DD) or a timestamp carrying a UTC offset",
 }
 
 
@@ -452,6 +462,10 @@ def _scalar_ok(value: object, kind: ScalarKind) -> bool:
         if type(value) is not str:
             return False
         return _is_aware_timestamp(value)
+    if kind == "date":
+        if type(value) is not str:
+            return False
+        return _is_date_or_timestamp(value)
     number = _strict_int(value)
     if number is None:
         return False
@@ -469,3 +483,18 @@ def _is_aware_timestamp(text: str) -> bool:
     except ValueError:
         return False
     return parsed.tzinfo is not None and parsed.utcoffset() is not None
+
+
+def _is_date_or_timestamp(text: str) -> bool:
+    """True iff ``text`` is a bare ``YYYY-MM-DD`` date or an aware timestamp.
+
+    ``counterparty.first_seen`` is a *date* in the problem statement (§7.6), so a
+    bare calendar date is valid; a full timestamp is also accepted for robustness.
+    """
+    if _is_aware_timestamp(text):
+        return True
+    try:
+        datetime.fromisoformat(text)
+    except ValueError:
+        return False
+    return len(text) == 10 and text[4] == "-" and text[7] == "-"

@@ -75,9 +75,7 @@ def _config(gap_timeout_ms: int = 1500) -> SessionConfig:
 
 
 def _ruleset() -> RuleSet:
-    return RuleSet(
-        version="T-1", default=ThenClause(decision="APPROVE", reason="NONE"), rules=()
-    )
+    return RuleSet(version="T-1", default=ThenClause(decision="APPROVE", reason="NONE"), rules=())
 
 
 def _session(store: MemoryStore, gap_timeout_ms: int = 1500) -> SessionState:
@@ -189,7 +187,15 @@ def test_canonical_payload_preserves_json_scalars_and_unicode() -> None:
 
 def test_canonical_payload_is_valid_json() -> None:
     raw = _raw(1)
-    assert json.loads(canonical_payload(raw)) == raw
+    expected = {k: v for k, v in raw.items() if k != "received_at"}
+    assert json.loads(canonical_payload(raw)) == expected
+
+
+def test_canonical_payload_ignores_received_at_for_duplicates() -> None:
+    # §7 clarification: a duplicate may differ only in ``received_at``.
+    base = _raw(1)
+    changed = {**base, "received_at": "2026-12-11T01:00:00+06:00"}
+    assert canonical_payload(base) == canonical_payload(changed)
 
 
 # --------------------------------------------------------------------------- #
@@ -203,9 +209,7 @@ def test_in_order_events_process_and_cache_in_sequence() -> None:
         session = _session(store)
         recorder = _Recorder()
         for seq in (1, 2, 3):
-            status, body = await submit(
-                _login(seq, seq), _raw(seq), session, store, recorder
-            )
+            status, body = await submit(_login(seq, seq), _raw(seq), session, store, recorder)
             assert (status, body) == (200, ACK_BODY)
         return session, recorder
 
@@ -313,9 +317,7 @@ def test_out_of_order_event_waits_for_the_gap_and_drains_in_order() -> None:
         recorder = _Recorder()
         await submit(_login(1, 1), _raw(1), session, store, recorder)
 
-        waiting = asyncio.ensure_future(
-            submit(_login(3, 3), _raw(3), session, store, recorder)
-        )
+        waiting = asyncio.ensure_future(submit(_login(3, 3), _raw(3), session, store, recorder))
         await asyncio.sleep(0.02)
         buffered_before_fill = sorted(session.buffered)
         filler = await submit(_login(2, 2), _raw(2), session, store, recorder)
@@ -452,9 +454,7 @@ def test_ts_must_precede_the_smallest_buffered_higher_seq() -> None:
         session = _session(store, gap_timeout_ms=20)
         recorder = _Recorder()
         await submit(_login(1, 1), _raw(1), session, store, recorder)
-        waiting = asyncio.ensure_future(
-            submit(_login(4, 4), _raw(4), session, store, recorder)
-        )
+        waiting = asyncio.ensure_future(submit(_login(4, 4), _raw(4), session, store, recorder))
         await asyncio.sleep(0.01)
         # seq 3 carries a ts later than buffered seq 4 (§1 pinned comparison).
         invalid = await submit(_login_at(3, _at(6)), _raw(3), session, store, recorder)

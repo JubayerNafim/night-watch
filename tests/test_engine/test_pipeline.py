@@ -23,6 +23,7 @@ from app.models.events import (
     DefaultOutcome,
     DeviceChangeEvent,
     LoginEvent,
+    Merchant,
     MfsCashoutEvent,
     PasswordResetEvent,
     RemittanceInEvent,
@@ -175,7 +176,7 @@ def _card(seq: int, *, amount: int = 1000) -> CardTxnEvent:
         account_id="A-1",
         amount=amount,
         card_id="CARD-1",
-        merchant="Shop",
+        merchant=Merchant(id="M-1", category="GROCERY", country="BD"),
         entry_mode="ONLINE",
     )
 
@@ -314,11 +315,26 @@ def _verdict(seq: int, ref_seq: int, verdict: Literal["FRAUD", "LEGIT"]) -> Anal
 
 
 def _run(event: object, session: SessionState) -> Decision:
-    assert isinstance(event, (SessionStartEvent, RulesUpdateEvent, SessionEndEvent,
-                              LoginEvent, SimSwapEvent, DeviceChangeEvent,
-                              PasswordResetEvent, BeneficiaryAddEvent, AnalystVerdictEvent,
-                              SalaryCreditEvent, RemittanceInEvent, TransferEvent,
-                              MfsCashoutEvent, CardTxnEvent, BillPayEvent))
+    assert isinstance(
+        event,
+        (
+            SessionStartEvent,
+            RulesUpdateEvent,
+            SessionEndEvent,
+            LoginEvent,
+            SimSwapEvent,
+            DeviceChangeEvent,
+            PasswordResetEvent,
+            BeneficiaryAddEvent,
+            AnalystVerdictEvent,
+            SalaryCreditEvent,
+            RemittanceInEvent,
+            TransferEvent,
+            MfsCashoutEvent,
+            CardTxnEvent,
+            BillPayEvent,
+        ),
+    )
     return process_event(event, session, event.ts)
 
 
@@ -375,7 +391,11 @@ def test_session_start_and_rules_update_ack() -> None:
         config=_config(),
     )
     update = RulesUpdateEvent(
-        session_id=SESSION_ID, seq=2, type="RULES_UPDATE", ts=_at(2), received_at=_at(2),
+        session_id=SESSION_ID,
+        seq=2,
+        type="RULES_UPDATE",
+        ts=_at(2),
+        received_at=_at(2),
         rules=_config().rules,
     )
 

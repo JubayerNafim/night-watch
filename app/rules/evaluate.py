@@ -30,16 +30,31 @@ from app.models.rules_ast import (
 class EvalResult:
     """Outcome of rule evaluation (CONTRACT.md §3 step 3, consumed by step 5).
 
-    ``freeze`` is true iff at least one *matched* rule carried
+    ``decision`` is the *strictest* decision among the matched rules
+    (``DECLINE`` > ``HOLD`` > ``APPROVE``); when nothing matches it is the
+    ruleset default. ``reason_codes`` holds the reasons of the matched rules
+    whose decision equals the winning decision, in evaluation order and without
+    duplicates. ``freeze`` is true iff at least one *matched* rule carried
     ``then.decision == "DECLINE"`` together with ``then.freeze == true`` — the
     engine only turns it into a FREEZE action when the final decision is
-    ``DECLINE`` as well.
+    ``DECLINE`` as well. ``winning_rule`` is the last matched rule id whose
+    decision is the winning decision (``None`` on the default path).
     """
 
     matched_rules: list[str]
     decision: str
-    reason: str
+    reason_codes: list[str]
     freeze: bool
+    winning_rule: str | None = None
+
+
+#: Decision strength, highest wins (CONTRACT §3 step 3 clarification).
+_DECISION_STRENGTH: dict[str, int] = {"APPROVE": 0, "HOLD": 1, "DECLINE": 2}
+
+
+def _strictest(left: str, right: str) -> str:
+    """Return the stricter of two rule decisions (``DECLINE`` > ``HOLD`` > ``APPROVE``)."""
+    return left if _DECISION_STRENGTH.get(left, 0) >= _DECISION_STRENGTH.get(right, 0) else right
 
 
 def evaluate(
@@ -54,8 +69,11 @@ def evaluate(
     Enabled rules are visited in ``(priority asc, id asc ASCII)`` order and each
     ``when`` condition is evaluated in order.  Every matching rule appends its id
     to ``matched_rules``; a matching rule with ``stop: true`` halts evaluation.
-    The final decision/reason come from the last matched rule, or from
-    ``ruleset.default`` when nothing matched.
+
+    The final decision is the strictest decision among the matched rules
+    (``DECLINE`` > ``HOLD`` > ``APPROVE``), or ``ruleset.default`` when nothing
+    matched. ``reason_codes`` are the reasons of the matched rules whose decision
+    is the winning one, in evaluation order, deduplicated.
 
     ``event`` is part of the pinned entry point but is not consulted here: all
     fact computation, including ``event.*`` facts, belongs to the fact engine
@@ -71,33 +89,47 @@ def evaluate(
     )
 
     matched_rules: list[str] = []
-    last_then: ThenClause | None = None
+    matched_thens: list[tuple[str, ThenClause]] = []
     freeze = False
 
     for rule in ordered:
         if not _matches(rule.when, facts, read_facts):
             continue
         matched_rules.append(rule.id)
-        last_then = rule.then
+        matched_thens.append((rule.id, rule.then))
         if rule.then.decision == "DECLINE" and rule.then.freeze:
             freeze = True
         if rule.stop:
             break
 
-    if last_then is None:
+    if not matched_rules:
         default = ruleset.default
         return EvalResult(
-            matched_rules=matched_rules,
+            matched_rules=[],
             decision=default.decision,
-            reason=default.reason,
+            reason_codes=[default.reason],
             freeze=False,
+            winning_rule=None,
         )
+
+    winning_decision = matched_thens[0][1].decision
+    for _, then in matched_thens[1:]:
+        winning_decision = _strictest(winning_decision, then.decision)
+
+    reason_codes: list[str] = []
+    winning_rule: str | None = None
+    for rule_id, then in matched_thens:
+        if then.decision == winning_decision:
+            if then.reason not in reason_codes:
+                reason_codes.append(then.reason)
+            winning_rule = rule_id
 
     return EvalResult(
         matched_rules=matched_rules,
-        decision=last_then.decision,
-        reason=last_then.reason,
+        decision=winning_decision,
+        reason_codes=reason_codes,
         freeze=freeze,
+        winning_rule=winning_rule,
     )
 
 

@@ -123,7 +123,7 @@ def _payload(type_name: str) -> dict[str, Any]:
             "account_id": "A-113",
             "amount": 100,
             "card_id": "CD-1",
-            "merchant": "Shohoz",
+            "merchant": {"id": "M-1", "category": "GROCERY", "country": "BD"},
             "entry_mode": "ONLINE",
         }
     if type_name == "BILL_PAY":

@@ -21,6 +21,7 @@ from app.models.decision import Decision, FreezeAction
 from app.models.envelope import BaseEvent
 from app.models.events import (
     AnalystVerdictEvent,
+    BeneficiaryAddEvent,
     BillPayEvent,
     CardTxnEvent,
     Event,
@@ -71,6 +72,11 @@ def _non_money(session: SessionState, event: BaseEvent) -> Decision:
     """``ACK`` for every control/security/review event, side effects applied first."""
     if isinstance(event, AnalystVerdictEvent):
         _apply_verdict(session, event)
+    elif isinstance(event, BeneficiaryAddEvent):
+        # Record the (customer, payee) add so ``counterparty.mins_since_beneficiary_add``
+        # can measure "minutes since this customer last added this payee" (§5.1).
+        # The latest add for the pair wins (§5.1 "latest BENEFICIARY_ADD").
+        session.beneficiary_adds[(event.customer.id, event.beneficiary.account_id)] = event.ts
     elif isinstance(event, SessionEndEvent):
         session.closed = True
     return Decision(decision="ACK", reason_codes=["NONE"], matched_rules=[], actions=[])
@@ -150,14 +156,14 @@ def _money_out(session: SessionState, event: MoneyOutEvent, now: datetime) -> De
     facts = _rule_facts(session, event, now)
     result = evaluate(session.ruleset, facts, event)
     decision = _decision_code(result.decision)
-    reason = result.reason
+    reason_codes = list(result.reason_codes)
 
     # 4. Hold capacity for the event's Dhaka clock hour (only final HOLDs count).
     hour = to_dhaka(event.ts).hour
     holds_this_hour = session.holds_by_hour.get(hour, 0)
     if decision == "HOLD" and holds_this_hour >= session.config.hold_capacity_per_hour:
         decision = "APPROVE"
-        reason = "HOLD_CAPACITY_EXCEEDED"
+        reason_codes = ["HOLD_CAPACITY_EXCEEDED"]
 
     # 5. Freeze action (and the permanent freeze of §8) on a final DECLINE.
     actions: list[FreezeAction] = []
@@ -182,10 +188,10 @@ def _money_out(session: SessionState, event: MoneyOutEvent, now: datetime) -> De
         session.holds_by_hour[hour] = holds_this_hour + 1
 
     # 7. Response assembly.
-    explanation, response_facts = _explain(decision, reason, result, facts)
+    explanation, response_facts = _explain(decision, reason_codes, result, facts)
     return Decision(
         decision=decision,
-        reason_codes=[reason],
+        reason_codes=reason_codes,
         matched_rules=list(result.matched_rules),
         actions=actions,
         balance_after=account.available,
@@ -292,19 +298,21 @@ def _response_facts(facts: dict[str, FactValue]) -> dict[str, FactValue]:
 
 def _explain(
     decision: DecisionCode,
-    reason: str,
+    reason_codes: list[str],
     result: EvalResult,
     facts: dict[str, FactValue],
 ) -> tuple[str, dict[str, FactValue] | None]:
     """Build the §4.6 explanation plus the response ``facts`` object.
 
-    A rule match names the last matched rule; the default path names no rule and
-    omits ``facts`` entirely (§4.6). Both strings use the *final* decision and
-    reason, so a hold-capacity override is reflected (§4.6).
+    A rule match names the *winning* rule (the last matched rule whose decision
+    is the final decision); the default path names no rule and omits ``facts``
+    entirely (§4.6). Both strings use the *final* decision and reason, so a
+    hold-capacity override is reflected (§4.6).
     """
+    reason = reason_codes[0] if reason_codes else "NONE"
     if not result.matched_rules:
         return f"{decision} by default ({reason})", None
-    matched = result.matched_rules[-1]
+    matched = result.winning_rule if result.winning_rule is not None else result.matched_rules[-1]
     response_facts = _response_facts(facts)
     if not response_facts:
         return f"{decision} by {matched} ({reason})", None

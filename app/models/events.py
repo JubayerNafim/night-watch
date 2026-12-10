@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt, StrictStr
@@ -26,7 +26,15 @@ class Counterparty(BaseModel):
     account_id: StrictStr
     bank: StrictStr
     name: StrictStr
-    first_seen: datetime | None = None
+    first_seen: date | datetime | None = None
+
+
+class Merchant(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    id: StrictStr
+    category: StrictStr
+    country: StrictStr
 
 
 class AccountConfig(BaseModel):
@@ -130,7 +138,7 @@ class CardTxnEvent(BaseEvent):
     account_id: StrictStr
     amount: StrictInt
     card_id: StrictStr
-    merchant: StrictStr
+    merchant: Merchant
     entry_mode: Literal["ONLINE", "POS"]
 
 

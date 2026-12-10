@@ -16,6 +16,7 @@ from app.models.events import (
     Customer,
     DefaultOutcome,
     LoginEvent,
+    Merchant,
     MfsCashoutEvent,
     RulesConfig,
     SalaryCreditEvent,
@@ -151,7 +152,7 @@ def make_card_txn(
         account_id="A-113",
         amount=amount,
         card_id="CARD-1",
-        merchant="Online Shop",
+        merchant=Merchant(id="M-1", category="GROCERY", country="BD"),
         entry_mode="ONLINE",
     )
 

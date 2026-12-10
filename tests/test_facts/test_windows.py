@@ -22,6 +22,7 @@ from app.models.events import (
     DeviceChangeEvent,
     Event,
     LoginEvent,
+    Merchant,
     MfsCashoutEvent,
     PasswordResetEvent,
     RulesConfig,
@@ -141,8 +142,9 @@ def _config() -> SessionConfig:
 
 
 def _session_start(seq: int, at: datetime) -> SessionStartEvent:
-    return SessionStartEvent(session_id=SESSION_ID, seq=seq, type="SESSION_START", ts=at,
-                             config=_config())
+    return SessionStartEvent(
+        session_id=SESSION_ID, seq=seq, type="SESSION_START", ts=at, config=_config()
+    )
 
 
 def _transfer(
@@ -214,7 +216,7 @@ def _card(
         account_id=account_id,
         amount=amount,
         card_id="CARD-1",
-        merchant="Shop",
+        merchant=Merchant(id="M-1", category="GROCERY", country="BD"),
         entry_mode="ONLINE",
     )
 

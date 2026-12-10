@@ -18,7 +18,7 @@ Scope, taken literally from CONTRACT §5.1 / §6 and the guide's fact table:
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 
 from app.clock import to_dhaka
 from app.facts.types import FactContext, FactFn, FactValue
@@ -109,6 +109,9 @@ def _counterparty_first_seen_days(context: FactContext) -> FactValue:
     first_seen = event.counterparty.first_seen
     if first_seen is None:
         return None
+    # A bare date (YYYY-MM-DD) has no time zone; treat it as a Dhaka calendar day.
+    if isinstance(first_seen, date) and not isinstance(first_seen, datetime):
+        return (to_dhaka(event.ts).date() - first_seen).days
     return (to_dhaka(event.ts).date() - to_dhaka(first_seen).date()).days
 
 

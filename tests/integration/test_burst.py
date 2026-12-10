@@ -169,9 +169,7 @@ async def _run_in_order_burst() -> None:
 
         # Serial expectation: every APPROVE debits exactly its amount, so the
         # final available balance is opening − 30 × 1000 − probe (CONTRACT §8).
-        probe, _ = await _post(
-            client, _transfer(session_id, 2 + BURST_SIZE, amount=PROBE_AMOUNT)
-        )
+        probe, _ = await _post(client, _transfer(session_id, 2 + BURST_SIZE, amount=PROBE_AMOUNT))
         assert probe.status_code == 200, probe.text
         body = probe.json()
         assert body["decision"] == "APPROVE"
@@ -197,9 +195,7 @@ async def _run_out_of_order_burst() -> None:
         _assert_approved_burst(list(results), label="out-of-order burst")
 
         assert gap_timeout_ms < 250, "this scenario is meant to run with a short gap timeout"
-        probe, _ = await _post(
-            client, _transfer(session_id, 2 + BURST_SIZE, amount=PROBE_AMOUNT)
-        )
+        probe, _ = await _post(client, _transfer(session_id, 2 + BURST_SIZE, amount=PROBE_AMOUNT))
         assert probe.status_code == 200, probe.text
         body = probe.json()
         assert body["decision"] == "APPROVE"
