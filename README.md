@@ -5,7 +5,8 @@ Backend API starter for the upcoming hackathon. Replace the placeholder `/api` r
 ## Stack
 
 - Python 3.12, FastAPI, Uvicorn, Pydantic
-- PostgreSQL 16 on the server (persistent volume)
+- In-memory session/ledger state, single uvicorn worker (no database in the app)
+- PostgreSQL 16 remains provisioned on the server but is **not used** by the application
 - pytest + httpx (FastAPI `TestClient`)
 - ruff (linting) and mypy (type checking)
 - Docker (multi-arch: `linux/amd64`, `linux/arm64`)
@@ -19,10 +20,11 @@ Backend API starter for the upcoming hackathon. Replace the placeholder `/api` r
 | Method | Path      | Description  |
 | ------ | --------- | ------------ |
 | GET    | `/`       | Service info |
-| GET    | `/health` | Health check |
+| GET    | `/health` | Health check — body exactly `{"status": "ok"}` |
 | GET    | `/api`    | API index    |
+| POST   | `/decide` | Fraud decision endpoint (one JSON event per request) |
 
-Current endpoint: `https://api.jubayernafim.me/health`
+The grader contract lives in [`docs/CONTRACT.md`](docs/CONTRACT.md). Current endpoint: `https://api.jubayernafim.me/health`
 
 FastAPI also serves interactive docs at `/docs` and the OpenAPI schema at `/openapi.json`.
 
