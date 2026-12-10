@@ -205,6 +205,8 @@ Window token `M` maps to the exact fact-name window (`10m`, `15m`, ...); if the 
 | `counterparty.confirmed_fraud` | true iff `counterparty.account_id` is in the session's confirmed-fraud set (TRANSFER only) |
 | `counterparty.mins_since_beneficiary_add` | floor minutes since the customer's latest `BENEFICIARY_ADD` for this `counterparty.account_id`; missing if never (TRANSFER only) |
 
+**Amendment 1 — `event.*` pseudo-facts (evaluation-only):** rule leaves may reference `event.amount` (CONTRACT §4.4). It is supplied to the evaluator from the event's `amount` field. `event.*` names are **evaluation-only**: they are excluded from the response `facts` dict and from the `explanation` facts suffix (Night_0's recorded `facts` omits `event.amount` while R-ATO-02's AST references it). The engine provides `event.amount` in the evaluator's facts mapping when any enabled rule leaf reads it.
+
 ### 5.2 Time-windowed `f.*` features
 
 Window rule: event with `ts = e` is inside window `W` of current event time `t` iff **`0 <= (t − e) <= W`** (both bounds inclusive). "Exclude current" means the arriving event itself is not counted (it is compared by `seq`, not `ts`). Counts/sums default `0`; maxes and "latest" are missing if none; minutes are floor-rounded; distinct counts default `0`.

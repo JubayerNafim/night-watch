@@ -1,9 +1,12 @@
 from __future__ import annotations
 
-from datetime import datetime
-from zoneinfo import ZoneInfo
+from datetime import datetime, timedelta, timezone, tzinfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-DHAKA = ZoneInfo("Asia/Dhaka")
+try:
+    DHAKA: tzinfo = ZoneInfo("Asia/Dhaka")
+except ZoneInfoNotFoundError:  # no tz database on this host; Dhaka has no DST
+    DHAKA = timezone(timedelta(hours=6))
 
 
 def now_dhaka() -> datetime:
