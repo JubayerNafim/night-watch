@@ -551,8 +551,9 @@ def test_missing_reason_phrase_defaults_to_none() -> None:
 
 
 def test_freeze_phrase_sets_freeze() -> None:
-    rule = _build_rule("the amount is at least 1000 taka, decline it as an account takeover, "
-                       "freeze the account.")
+    rule = _build_rule(
+        "the amount is at least 1000 taka, decline it as an account takeover, freeze the account."
+    )
 
     assert rule.then.freeze is True
     assert rule.then.decision == "DECLINE"
@@ -734,6 +735,26 @@ def test_empty_rules_list_compiles() -> None:
 def test_ruleset_must_be_a_dict() -> None:
     with pytest.raises(RuleCompileError):
         compile_ruleset(cast(dict[str, Any], ["not", "a", "dict"]))
+
+
+class _Dumpable:
+    """Stand-in for the pydantic ``RulesConfig`` model (CONTRACT §2)."""
+
+    def __init__(self, payload: dict[str, Any]) -> None:
+        self._payload = payload
+
+    def model_dump(self) -> dict[str, Any]:
+        return self._payload
+
+
+def test_pydantic_style_payload_is_accepted() -> None:
+    """The engine may hand us ``RulesConfig`` objects instead of the raw dict."""
+    payload = _payload()
+
+    ruleset = compile_ruleset(cast(dict[str, Any], _Dumpable(payload)))
+
+    assert ruleset.version == "R-TEST"
+    assert [rule.id for rule in ruleset.rules] == ["R-1"]
 
 
 def test_rule_ids_and_priorities_are_preserved_for_tie_breaking() -> None:

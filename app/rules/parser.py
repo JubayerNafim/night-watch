@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable
-from typing import Any
+from typing import Any, cast
 
 from app.models.rules_ast import (
     AllCond,
@@ -246,24 +246,35 @@ def parse_rule_text(text: str) -> tuple[Cond, ThenClause, bool]:
     return _parse_conditions(remaining), then, stop
 
 
+def _as_dict(value: Any, what: str) -> dict[str, Any]:
+    """Accept the CONTRACT §2 dict shape or a pydantic model that serialises to it."""
+    if isinstance(value, dict):
+        return value
+    dump = getattr(value, "model_dump", None)
+    if callable(dump):
+        dumped = dump()
+        if isinstance(dumped, dict):
+            return cast(dict[str, Any], dumped)
+    raise RuleCompileError(f"{what} must be an object, got {type(value).__name__}")
+
+
 def compile_rule(spec: dict[str, Any]) -> CompiledRule:
     """Compile one ``{id, priority, enabled?, text}`` rule object."""
-    if not isinstance(spec, dict):
-        raise RuleCompileError(f"rule must be an object, got {type(spec).__name__}")
+    rule = _as_dict(spec, "rule")
 
-    rule_id = spec.get("id")
+    rule_id = rule.get("id")
     if not isinstance(rule_id, str) or not rule_id:
         raise RuleCompileError("rule.id must be a non-empty string")
 
-    priority = spec.get("priority")
+    priority = rule.get("priority")
     if type(priority) is not int:
         raise RuleCompileError(f"rule {rule_id}: priority must be an integer")
 
-    enabled = spec.get("enabled", True)
+    enabled = rule.get("enabled", True)
     if type(enabled) is not bool:
         raise RuleCompileError(f"rule {rule_id}: enabled must be a boolean")
 
-    text = spec.get("text")
+    text = rule.get("text")
     if not isinstance(text, str):
         raise RuleCompileError(f"rule {rule_id}: text must be a string")
 
@@ -278,10 +289,9 @@ def compile_rule(spec: dict[str, Any]) -> CompiledRule:
 
 
 def _compile_default(raw: Any) -> ThenClause:
-    if not isinstance(raw, dict):
-        raise RuleCompileError("ruleset.default must be an object")
-    decision = raw.get("decision")
-    reason = raw.get("reason")
+    data = _as_dict(raw, "ruleset.default")
+    decision = data.get("decision")
+    reason = data.get("reason")
     if not isinstance(decision, str):
         raise RuleCompileError("ruleset.default.decision must be a string")
     if decision not in kw.DECISIONS:
@@ -300,16 +310,15 @@ def compile_ruleset(raw: dict[str, Any]) -> RuleSet:
     by ``(priority, id)`` at evaluation time, so the compiler must not reorder (nor drop
     disabled rules) — the AST has to stay a faithful image of the payload.
     """
-    if not isinstance(raw, dict):
-        raise RuleCompileError(f"ruleset must be an object, got {type(raw).__name__}")
+    payload = _as_dict(raw, "ruleset")
 
-    version = raw.get("version")
+    version = payload.get("version")
     if not isinstance(version, str) or not version:
         raise RuleCompileError("ruleset.version must be a non-empty string")
 
-    default = _compile_default(raw.get("default"))
+    default = _compile_default(payload.get("default"))
 
-    rules_raw = raw.get("rules")
+    rules_raw = payload.get("rules")
     if not isinstance(rules_raw, list):
         raise RuleCompileError("ruleset.rules must be a list")
 
