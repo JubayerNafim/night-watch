@@ -77,3 +77,41 @@ def test_night0_replay_leaves_the_session_closed() -> None:
 
     assert closed is True
     assert seqs == [1, 2, 3, 4, 5, 6, 7]
+
+
+def test_night0_out_of_order_wave_reproduces_the_recorded_bodies() -> None:
+    """The fixture's ``ooo`` wave: seq 4 is delivered before seq 3 (guide §6)."""
+    deliveries = _deliveries(_fixture())
+    by_seq = {delivery["event"]["seq"]: delivery for delivery in deliveries}
+
+    async def replay() -> list[tuple[int, int, dict[str, object]]]:
+        store = MemoryStore()
+        results: list[tuple[int, int, dict[str, object]]] = []
+        for seq in (1, 2):
+            status, body = await ingest(
+                json.dumps(by_seq[seq]["event"]).encode("utf-8"), store=store, gap_mode="lenient"
+            )
+            results.append((seq, status, body))
+        early = asyncio.ensure_future(
+            ingest(json.dumps(by_seq[4]["event"]).encode("utf-8"), store=store, gap_mode="lenient")
+        )
+        await asyncio.sleep(0.02)
+        status, body = await ingest(
+            json.dumps(by_seq[3]["event"]).encode("utf-8"), store=store, gap_mode="lenient"
+        )
+        results.append((3, status, body))
+        status, body = await early
+        results.append((4, status, body))
+        for seq in (5, 6, 7):
+            status, body = await ingest(
+                json.dumps(by_seq[seq]["event"]).encode("utf-8"), store=store, gap_mode="lenient"
+            )
+            results.append((seq, status, body))
+        return results
+
+    results = asyncio.run(asyncio.wait_for(replay(), timeout=REPLAY_TIMEOUT_SECONDS))
+
+    assert [seq for seq, _status, _body in results] == [1, 2, 3, 4, 5, 6, 7]
+    for seq, status, body in results:
+        assert status == RECORDED_STATUS, f"seq {seq}: status {status}"
+        assert body == by_seq[seq]["body"], f"seq {seq}: body {body!r}"

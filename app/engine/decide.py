@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime
+from typing import cast
 
 from app.clock import now_dhaka
 from app.engine.pipeline import process_event
@@ -50,6 +51,24 @@ from app.state.store import STORE, MemoryStore
 from app.validation import error_body, parse_body, validate
 
 __all__ = ["ingest"]
+
+_PENDING_RULES_ATTR = "_nw_pending_rules"
+
+
+def _pending_rules(session: SessionState) -> dict[int, RuleSet]:
+    """Compiled rulesets waiting for their ``RULES_UPDATE`` event to be processed.
+
+    Attached to the session (like the ordering bookkeeping in
+    ``app.engine.session``) so a buffered ``RULES_UPDATE`` drained by another
+    request's ``submit`` call still replaces the ruleset before any higher ``seq``
+    event is evaluated under it.
+    """
+    existing = getattr(session, _PENDING_RULES_ATTR, None)
+    if isinstance(existing, dict):
+        return cast("dict[int, RuleSet]", existing)
+    created: dict[int, RuleSet] = {}
+    setattr(session, _PENDING_RULES_ATTR, created)
+    return created
 
 
 def _error(status: int, code: ErrorCode) -> tuple[int, dict[str, object]]:
@@ -102,7 +121,15 @@ async def ingest(
     now = now_fn()
 
     def process(concrete: BaseEvent, state: SessionState) -> Decision:
+        replacement_for_seq = _pending_rules(state).pop(concrete.seq, None)
+        if replacement_for_seq is not None:
+            state.ruleset = replacement_for_seq
         return process_event(concrete, state, now)
+
+    if isinstance(event, RulesUpdateEvent) and replacement is not None and not replayed:
+        # Apply at processing time, not after submit: a buffered higher-seq event
+        # drained in the same submit call must evaluate under the new ruleset.
+        _pending_rules(session)[event.seq] = replacement
 
     status, body = await submit(event, parsed, session, store, process, gap_mode)
     if status != 200:
@@ -112,8 +139,6 @@ async def ingest(
         # what the client sees is the compilation failure, replayed on duplicates.
         remember_error(session, event.seq, 422, {"error": ErrorCode.COMPILATION_FAILED.value})
         return 422, {"error": ErrorCode.COMPILATION_FAILED.value}
-    if replacement is not None and not replayed:
-        session.ruleset = replacement
     return status, body
 
 
